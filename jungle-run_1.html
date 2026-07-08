@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>叢林奔馳 Jungle Run</title>
+<style>
+  :root{
+    --jungle-deep:#0d2318;
+    --leaf:#4caf50;
+    --banana:#ffd54f;
+    --mist:#c8e6c9;
+    --danger:#ff7043;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--jungle-deep);
+    font-family:"Trebuchet MS","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--mist);
+    touch-action:none;overscroll-behavior:none;
+    -webkit-user-select:none;user-select:none;position:fixed;inset:0;}
+  #game{position:fixed;inset:0;touch-action:none;}
+  canvas{display:block;touch-action:none;}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;
+    padding:14px 18px;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s;}
+  #hud.show{opacity:1;}
+  .hud-block{background:rgba(13,35,24,.72);border:1px solid rgba(200,230,201,.25);
+    border-radius:14px;padding:8px 16px;backdrop-filter:blur(4px);text-align:center;min-width:96px;}
+  .hud-label{font-size:11px;letter-spacing:2px;opacity:.75;}
+  .hud-value{font-size:24px;font-weight:700;color:var(--banana);text-shadow:0 0 12px rgba(255,213,79,.35);
+    font-variant-numeric:tabular-nums;}
+  #speedVal{color:var(--leaf);}
+
+  /* ---------- 藤蔓提示 ---------- */
+  #vinePrompt{position:fixed;left:50%;top:32%;transform:translateX(-50%);
+    background:rgba(13,35,24,.85);border:2px solid var(--banana);border-radius:16px;
+    padding:12px 28px;font-size:clamp(18px,4vw,26px);font-weight:900;letter-spacing:3px;
+    color:var(--banana);z-index:6;pointer-events:none;display:none;
+    box-shadow:0 0 30px rgba(255,213,79,.45);animation:vp .5s infinite;}
+  @keyframes vp{0%,100%{transform:translateX(-50%) scale(1);}50%{transform:translateX(-50%) scale(1.08);}}
+
+  /* ---------- 覆蓋層 ---------- */
+  .overlay{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    background:radial-gradient(ellipse at center,rgba(13,35,24,.55) 0%,rgba(6,18,12,.92) 100%);
+    z-index:10;text-align:center;padding:24px;transition:opacity .45s;}
+  .overlay.hidden{opacity:0;pointer-events:none;}
+  .title{font-size:clamp(40px,9vw,84px);font-weight:900;letter-spacing:6px;
+    background:linear-gradient(180deg,#eaffd8 0%,#8bc34a 45%,#2e7d32 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 4px 0 rgba(0,0,0,.45));line-height:1.1;}
+  .subtitle{font-size:clamp(13px,2.4vw,18px);letter-spacing:8px;margin-top:6px;color:var(--mist);opacity:.85;}
+  .vine{width:min(420px,70vw);height:3px;margin:24px 0;
+    background:linear-gradient(90deg,transparent,var(--leaf),transparent);border-radius:2px;position:relative;}
+  .vine::before,.vine::after{content:"❧";position:absolute;top:-11px;color:var(--leaf);font-size:16px;}
+  .vine::before{left:8%;} .vine::after{right:8%;transform:scaleX(-1);}
+  .btn{pointer-events:auto;cursor:pointer;border:none;outline:none;
+    font-family:inherit;font-size:20px;font-weight:800;letter-spacing:3px;color:#0d2318;
+    background:linear-gradient(180deg,#ffe082,#ffb300);border-radius:999px;padding:16px 52px;
+    box-shadow:0 6px 0 #8d6e00,0 14px 30px rgba(0,0,0,.5);transition:transform .12s, box-shadow .12s;}
+  .btn:hover{transform:translateY(-2px);}
+  .btn:active{transform:translateY(3px);box-shadow:0 2px 0 #8d6e00,0 6px 14px rgba(0,0,0,.5);}
+  .controls{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center;font-size:13px;max-width:640px;}
+  .key{background:rgba(200,230,201,.1);border:1px solid rgba(200,230,201,.3);border-radius:10px;
+    padding:8px 14px;letter-spacing:1px;}
+  .key b{color:var(--banana);font-weight:700;}
+  .key.special{border-color:rgba(255,213,79,.55);}
+
+  #deathReason{color:var(--danger);font-size:17px;letter-spacing:2px;margin-bottom:6px;}
+  #overStats{font-size:16px;letter-spacing:2px;margin:4px 0 2px;line-height:2;}
+  #overStats b{color:var(--banana);font-size:26px;}
+  #newRecord{color:var(--danger);font-weight:800;letter-spacing:4px;font-size:18px;
+    animation:pulse 1s infinite;display:none;margin-bottom:8px;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.6;transform:scale(1.06);}}
+
+  #flash{position:fixed;inset:0;background:rgba(255,80,60,.35);opacity:0;pointer-events:none;z-index:8;transition:opacity .5s;}
+  #hint{position:fixed;bottom:16px;left:0;right:0;text-align:center;font-size:12px;letter-spacing:2px;
+    opacity:.55;pointer-events:none;z-index:5;}
+  @media (max-width:600px){
+    .hud-block{min-width:78px;padding:6px 10px;}
+    .hud-value{font-size:19px;}
+    #hint{display:none;}
+  }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <div class="hud-block"><div class="hud-label">分數</div><div class="hud-value" id="scoreVal">0</div></div>
+  <div class="hud-block"><div class="hud-label">香蕉</div><div class="hud-value" id="bananaVal">0</div></div>
+  <div class="hud-block"><div class="hud-label">速度</div><div class="hud-value" id="speedVal">1.0x</div></div>
+</div>
+
+<div id="vinePrompt">↑ 抓住藤蔓!</div>
+<div id="flash"></div>
+<div id="hint">← → 換道 · ↑/空白鍵 跳躍(靠近藤蔓時=抓住盪過去)· ↓ 滑鏟</div>
+
+<div class="overlay" id="startScreen">
+  <div class="title">叢林奔馳</div>
+  <div class="subtitle">JUNGLE&nbsp;RUN</div>
+  <div class="vine"></div>
+  <button class="btn" id="startBtn">開始冒險</button>
+  <div class="controls">
+    <div class="key"><b>← →</b>&nbsp;或左右滑:切換跑道</div>
+    <div class="key"><b>↑ / 空白鍵</b>&nbsp;或點擊:跳躍</div>
+    <div class="key"><b>↓</b>&nbsp;或下滑:滑鏟</div>
+    <div class="key special"><b>遇到懸崖</b>:出現提示時按 ↑ 抓住藤蔓盪過去,或跳上木橋——猶豫就會摔落!</div>
+    <div class="key special"><b>高架步道</b>:跳上去可以避開地面障礙,還有滿滿的香蕉</div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overScreen">
+  <div class="title" style="font-size:clamp(32px,7vw,60px);">冒險結束</div>
+  <div class="vine"></div>
+  <div id="deathReason"></div>
+  <div id="newRecord">★ 新紀錄!★</div>
+  <div id="overStats"></div>
+  <button class="btn" id="retryBtn" style="margin-top:20px;">再跑一次</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ================= 基本設定 ================= */
+const LANES = [-2.4, 0, 2.4];
+const TRACK_HALF = 4.2;
+const SPAWN_Z = -150;
+const KILL_Z  = 16;
+const GRAVITY = -34;
+const JUMP_V  = 13.5;
+const PLAYER_Z = 3;
+
+let scene, camera, renderer, clock;
+let player, playerParts;
+let running=false, gameOver=false;
+let baseSpeed=16, speed=16, distance=0, score=0, bananas=0, best=0;
+let lane=1, targetX=0;
+let vy=0, onGround=true, sliding=false, slideTimer=0;
+let swinging=false, swingVine=null, swingStartBack=0;
+let falling=false;
+let obstacles=[], pickups=[], decor=[], groundTiles=[];
+let chasms=[], platforms=[], vines=[], butterflies=[];
+let spawnTimer=0, specialTimer=6, tRun=0;
+
+const $ = id=>document.getElementById(id);
+const IS_TOUCH = ("ontouchstart" in window) || navigator.maxTouchPoints>0;
+const IS_MOBILE = IS_TOUCH && Math.min(screen.width,screen.height)<820;
+
+/* ================= 材質 ================= */
+const foliageMats = [0x2f7a33,0x3c8f3c,0x256b2f,0x4a9e46].map(c=>new THREE.MeshLambertMaterial({color:c}));
+const trunkMat = new THREE.MeshLambertMaterial({color:0x5b4128});
+const rockMat  = new THREE.MeshLambertMaterial({color:0x8c8c84});
+const mossRock = new THREE.MeshLambertMaterial({color:0x6f8464});
+const logMat   = new THREE.MeshLambertMaterial({color:0x6d4c2c});
+const logEnd   = new THREE.MeshLambertMaterial({color:0xa9855a});
+const plankMat = new THREE.MeshLambertMaterial({color:0x9a6f42});
+const plankDark= new THREE.MeshLambertMaterial({color:0x7d5731});
+const vineMat  = new THREE.MeshLambertMaterial({color:0x3e7d34});
+const pitMat   = new THREE.MeshBasicMaterial({color:0x120b06});
+const riverMat = new THREE.MeshBasicMaterial({color:0x1b4d52});
+const bananaMat= new THREE.MeshLambertMaterial({color:0xffd54f, emissive:0x6b5300});
+
+/* ================= 場景 ================= */
+function init(){
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9fd08c);
+  scene.fog = new THREE.Fog(0x9fd08c, 30, IS_MOBILE?100:135);
+
+  camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, .1, 300);
+  camera.position.set(0, 5.2, 9.5);
+  camera.lookAt(0, 1.4, -12);
+
+  renderer = new THREE.WebGLRenderer({antialias:!IS_MOBILE});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, IS_MOBILE?1.5:2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = IS_MOBILE?THREE.PCFShadowMap:THREE.PCFSoftShadowMap;
+  $("game").appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xdfffcf, 0x2a4d2a, .95));
+  const sun = new THREE.DirectionalLight(0xfff3c4, 1.05);
+  sun.position.set(-14, 26, -8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(IS_MOBILE?512:1024, IS_MOBILE?512:1024);
+  sun.shadow.camera.left=-24; sun.shadow.camera.right=24;
+  sun.shadow.camera.top=30;  sun.shadow.camera.bottom=-30;
+  sun.shadow.camera.far=90;
+  scene.add(sun);
+
+  buildGround();
+  buildPlayer();
+  buildInitialJungle();
+  buildButterflies();
+
+  clock = new THREE.Clock();
+  window.addEventListener("resize", onResize);
+  animate();
+}
+
+function onResize(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+
+/* ================= 地面 ================= */
+function buildGround(){
+  const dirtA = new THREE.MeshLambertMaterial({color:0x8d6e4a});
+  const dirtB = new THREE.MeshLambertMaterial({color:0x7c5f3e});
+  for(let i=0;i<28;i++){
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF*2,.4,8), (i%2===0)?dirtA:dirtB);
+    tile.position.set(0,-.2,-i*8+8);
+    tile.receiveShadow = true;
+    scene.add(tile); groundTiles.push(tile);
+  }
+  const grassMat = new THREE.MeshLambertMaterial({color:0x3e7a3a});
+  [-1,1].forEach(s=>{
+    const grass = new THREE.Mesh(new THREE.BoxGeometry(60,.38,260), grassMat);
+    grass.position.set(s*(TRACK_HALF+30),-.24,-95);
+    grass.receiveShadow = true;
+    scene.add(grass);
+  });
+  const edgeMat = new THREE.MeshLambertMaterial({color:0x5d4a33});
+  [-1,1].forEach(s=>{
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(.35,.5,260), edgeMat);
+    edge.position.set(s*TRACK_HALF,.05,-95);
+    scene.add(edge);
+  });
+}
+
+/* ================= 玩家角色 ================= */
+function buildPlayer(){
+  player = new THREE.Group();
+  playerParts = {};
+  const skin  = new THREE.MeshLambertMaterial({color:0xd9a066});
+  const shirt = new THREE.MeshLambertMaterial({color:0x2e8b57});
+  const pants = new THREE.MeshLambertMaterial({color:0x6b4a2b});
+  const hat   = new THREE.MeshLambertMaterial({color:0xc9a24b});
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(.62,.75,.4), shirt);
+  torso.position.y=1.05; torso.castShadow=true;
+  player.add(torso); playerParts.torso=torso;
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(.45,.45,.45), skin);
+  head.position.y=1.68; head.castShadow=true;
+  player.add(head);
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.07,12), hat);
+  brim.position.y=1.9; player.add(brim);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.24,.28,.2,12), hat);
+  cap.position.y=2.0; player.add(cap);
+
+  const armGeo = new THREE.BoxGeometry(.16,.6,.16);
+  const legGeo = new THREE.BoxGeometry(.2,.62,.2);
+  const mkLimb = (geo,mat,x,y)=>{
+    const pivot = new THREE.Group();
+    pivot.position.set(x,y,0);
+    const m = new THREE.Mesh(geo,mat);
+    m.position.y=-.3; m.castShadow=true;
+    pivot.add(m); player.add(pivot);
+    return pivot;
+  };
+  playerParts.armL = mkLimb(armGeo, skin, -.45, 1.35);
+  playerParts.armR = mkLimb(armGeo, skin,  .45, 1.35);
+  playerParts.legL = mkLimb(legGeo, pants, -.17, .7);
+  playerParts.legR = mkLimb(legGeo, pants,  .17, .7);
+
+  player.position.set(0,0,PLAYER_Z);
+  scene.add(player);
+}
+
+/* ================= 叢林裝飾 ================= */
+function makeTree(scale){
+  const g = new THREE.Group();
+  const h = 3+Math.random()*3;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.22*scale,.34*scale,h,7), trunkMat);
+  trunk.position.y=h/2; trunk.castShadow=true; g.add(trunk);
+  const layers = 2+Math.floor(Math.random()*2);
+  for(let i=0;i<layers;i++){
+    const r = (1.6-.35*i)*scale*(.85+Math.random()*.3);
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(r,1.8*scale,8),
+      foliageMats[Math.floor(Math.random()*foliageMats.length)]);
+    leaf.position.y = h-.4+i*1.15*scale; leaf.castShadow=true;
+    g.add(leaf);
+  }
+  return g;
+}
+function makePalm(){
+  const g = new THREE.Group();
+  const h = 4+Math.random()*2.5;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.15,.28,h,6), trunkMat);
+  trunk.position.y=h/2; trunk.rotation.z=(Math.random()-.5)*.25; trunk.castShadow=true;
+  g.add(trunk);
+  for(let i=0;i<6;i++){
+    const frond = new THREE.Mesh(new THREE.BoxGeometry(2.2,.06,.5), foliageMats[1]);
+    frond.position.y=h; frond.rotation.y=i*Math.PI/3; frond.rotation.z=.45;
+    frond.translateX(1.0); frond.castShadow=true;
+    g.add(frond);
+  }
+  return g;
+}
+function makeBush(){
+  const g = new THREE.Group();
+  for(let i=0;i<3;i++){
+    const b = new THREE.Mesh(new THREE.SphereGeometry(.4+Math.random()*.4,7,6),
+      foliageMats[Math.floor(Math.random()*foliageMats.length)]);
+    b.position.set((Math.random()-.5)*.9,.35,(Math.random()-.5)*.9);
+    b.castShadow=true; g.add(b);
+  }
+  return g;
+}
+function makeRuin(){ // 古文明石柱
+  const g = new THREE.Group();
+  const h = 2+Math.random()*2.5;
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(.9,h,.9), mossRock);
+  pillar.position.y=h/2;
+  pillar.rotation.z=(Math.random()-.5)*.22;
+  pillar.castShadow=true; g.add(pillar);
+  const capstone = new THREE.Mesh(new THREE.BoxGeometry(1.2,.35,1.2), rockMat);
+  capstone.position.y=h+.1; capstone.rotation.y=.3; capstone.castShadow=true;
+  g.add(capstone);
+  const moss = new THREE.Mesh(new THREE.SphereGeometry(.35,6,5), foliageMats[0]);
+  moss.position.set(.3,h*.6,.3); g.add(moss);
+  return g;
+}
+function makeFlower(){
+  const g = new THREE.Group();
+  const colors=[0xef5350,0xffca28,0xec407a,0xff8a65];
+  for(let i=0;i<4;i++){
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.7,4), foliageMats[1]);
+    const x=(Math.random()-.5)*1.2, z=(Math.random()-.5)*1.2;
+    stem.position.set(x,.35,z); g.add(stem);
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(.14,6,5),
+      new THREE.MeshLambertMaterial({color:colors[Math.floor(Math.random()*colors.length)]}));
+    bloom.position.set(x,.75,z); g.add(bloom);
+  }
+  return g;
+}
+function makeMushroom(){
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.1,.14,.4,6),
+    new THREE.MeshLambertMaterial({color:0xefe6d0}));
+  stem.position.y=.2; g.add(stem);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(.32,8,5,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshLambertMaterial({color:0xd84315}));
+  cap.position.y=.4; cap.castShadow=true; g.add(cap);
+  return g;
+}
+function makeVineCurtain(){ // 路邊垂掛藤蔓的樹
+  const g = makeTree(1.3);
+  for(let i=0;i<4;i++){
+    const len = 1.5+Math.random()*2;
+    const v = new THREE.Mesh(new THREE.CylinderGeometry(.05,.03,len,4), vineMat);
+    v.position.set((Math.random()-.5)*2.4, 4.5-len/2+Math.random(), (Math.random()-.5)*2);
+    g.add(v);
+  }
+  return g;
+}
+
+function spawnDecorAt(z){
+  const side = Math.random()<.5?-1:1;
+  const dist = TRACK_HALF+1.6+Math.random()*11;
+  const r = Math.random();
+  let d;
+  if(r<.36) d = makeTree(.9+Math.random()*.7);
+  else if(r<.52) d = makePalm();
+  else if(r<.66) d = makeBush();
+  else if(r<.74) d = makeVineCurtain();
+  else if(r<.82) d = makeRuin();
+  else if(r<.9) d = makeFlower();
+  else if(r<.96) d = makeMushroom();
+  else{
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random()*.6), rockMat);
+    rock.position.y=.3; rock.castShadow=true;
+    d = new THREE.Group(); d.add(rock);
+  }
+  d.position.set(side*dist,0,z);
+  d.rotation.y=Math.random()*Math.PI*2;
+  scene.add(d); decor.push(d);
+}
+function buildInitialJungle(){
+  for(let z=8; z>SPAWN_Z; z-=2.6){
+    spawnDecorAt(z+Math.random()*2);
+    if(Math.random()<.55) spawnDecorAt(z-1+Math.random()*2);
+  }
+}
+
+/* ================= 蝴蝶 ================= */
+function buildButterflies(){
+  const colors=[0x64b5f6,0xffb74d,0xba68c8,0xfff176];
+  for(let i=0;i<6;i++){
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({color:colors[i%colors.length],side:THREE.DoubleSide});
+    const wingGeo = new THREE.PlaneGeometry(.32,.24);
+    const wl = new THREE.Mesh(wingGeo,mat); wl.position.x=-.16;
+    const wr = new THREE.Mesh(wingGeo,mat); wr.position.x=.16;
+    g.add(wl); g.add(wr);
+    g.userData = {wl,wr, phase:Math.random()*10, cx:(Math.random()-.5)*14,
+      cy:1.5+Math.random()*3, cz:-10-Math.random()*60, r:1+Math.random()*2, sp:.5+Math.random()};
+    scene.add(g); butterflies.push(g);
+  }
+}
+function updateButterflies(t,dt,dz){
+  for(const b of butterflies){
+    const u=b.userData;
+    u.cz += dz*.4;                       // 緩慢隨場景後退
+    if(u.cz>12){ u.cz=-70-Math.random()*40; u.cx=(Math.random()-.5)*16; }
+    const a=t*u.sp+u.phase;
+    b.position.set(u.cx+Math.cos(a)*u.r, u.cy+Math.sin(a*1.7)*.5, u.cz+Math.sin(a)*u.r);
+    const flap=Math.sin(t*18+u.phase)*.9;
+    u.wl.rotation.y=flap; u.wr.rotation.y=-flap;
+  }
+}
+
+/* ================= 障礙物 ================= */
+function makeLog(){
+  const g = new THREE.Group();
+  const log = new THREE.Mesh(new THREE.CylinderGeometry(.45,.45,2.2,10), logMat);
+  log.rotation.z=Math.PI/2; log.position.y=.45; log.castShadow=true;
+  g.add(log);
+  [-1.1,1.1].forEach(x=>{
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(.46,.46,.06,10), logEnd);
+    cap.rotation.z=Math.PI/2; cap.position.set(x,.45,0); g.add(cap);
+  });
+  g.userData={kind:"log",low:0,high:.95,msg:"被倒下的木頭絆倒了!"};
+  return g;
+}
+function makeBoulder(){
+  const g = new THREE.Group();
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05), rockMat);
+  rock.position.y=.95; rock.castShadow=true;
+  rock.rotation.set(Math.random(),Math.random(),Math.random());
+  g.add(rock);
+  const moss = new THREE.Mesh(new THREE.SphereGeometry(.4,6,5), foliageMats[0]);
+  moss.position.set(.3,1.6,.2); g.add(moss);
+  g.userData={kind:"boulder",low:0,high:2.1,msg:"一頭撞上了大石頭!"};
+  return g;
+}
+function makeBranch(){
+  const g = new THREE.Group();
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,2.4,8), logMat);
+  bar.rotation.z=Math.PI/2; bar.position.y=1.55; bar.castShadow=true;
+  g.add(bar);
+  [-1.15,1.15].forEach(x=>{
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(.14,.18,1.7,6), trunkMat);
+    post.position.set(x,.85,0); post.castShadow=true; g.add(post);
+  });
+  const moss = new THREE.Mesh(new THREE.SphereGeometry(.32,6,5), foliageMats[0]);
+  moss.position.set(0,1.62,0); g.add(moss);
+  g.userData={kind:"branch",low:1.15,high:2.4,msg:"撞上了低矮的樹枝!"};
+  return g;
+}
+function makeSnapPlant(){ // 食人花:整個高度都危險,只能換道
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.1,6), foliageMats[1]);
+  stem.position.y=.55; g.add(stem);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.55,8,6),
+    new THREE.MeshLambertMaterial({color:0xc62828}));
+  head.position.y=1.35; head.scale.y=1.2; head.castShadow=true; g.add(head);
+  const jaw = new THREE.Mesh(new THREE.ConeGeometry(.4,.5,8),
+    new THREE.MeshLambertMaterial({color:0x8e0000}));
+  jaw.position.set(0,1.15,.35); jaw.rotation.x=1.2; g.add(jaw);
+  [-.4,.4].forEach(x=>{
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(.3,.8,5), foliageMats[2]);
+    leaf.position.set(x,.4,0); leaf.rotation.z=x>0?-.8:.8; g.add(leaf);
+  });
+  g.userData={kind:"plant",low:0,high:2.0,msg:"被食人花一口吞掉了!",chomp:true};
+  return g;
+}
+
+function makeBanana(){
+  const b = new THREE.Mesh(new THREE.TorusGeometry(.28,.11,7,14,Math.PI*1.15), bananaMat);
+  b.rotation.z=Math.PI*.55; b.castShadow=true;
+  return b;
+}
+
+/* ================= 懸崖與藤蔓 ================= */
+function spawnChasm(){
+  const len = 16 + Math.random()*8;            // 跳不過去的寬度
+  const center = SPAWN_Z - len/2;
+
+  // 深坑
+  const g = new THREE.Group();
+  const pit = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF*2+1.2,.1,len), pitMat);
+  pit.position.y=.06; g.add(pit);
+  const river = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF*1.2,.06,len*.55), riverMat);
+  river.position.y=.1; river.rotation.y=.15; g.add(river);
+  [-1,1].forEach(s=>{ // 崖邊岩石
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(TRACK_HALF*2+1.4,.34,.7), mossRock);
+    lip.position.set(0,.17,s*len/2); lip.castShadow=true; g.add(lip);
+    for(let i=0;i<3;i++){
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(.28+Math.random()*.2), rockMat);
+      r.position.set((Math.random()-.5)*TRACK_HALF*1.8,.35,s*len/2+(Math.random()-.5)*.4);
+      g.add(r);
+    }
+  });
+  g.position.set(0,0,center);
+  g.userData={len};
+  scene.add(g); chasms.push(g);
+
+  // 藤蔓:高處的樹冠橫枝 + 垂下的繩
+  const vg = new THREE.Group();
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,TRACK_HALF*2+8,8), trunkMat);
+  branch.rotation.z=Math.PI/2; branch.position.y=8.6; vg.add(branch);
+  [-1,1].forEach(s=>{
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.6,7,6), foliageMats[0]);
+    canopy.position.set(s*(TRACK_HALF+3.4),8.6,0); vg.add(canopy);
+    const support = new THREE.Mesh(new THREE.CylinderGeometry(.3,.45,8.6,7), trunkMat);
+    support.position.set(s*(TRACK_HALF+3.4),4.3,0); vg.add(support);
+  });
+  const rope = new THREE.Group();
+  rope.position.set(0,8.6,0);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(.09,.06,5.6,6), vineMat);
+  cord.position.y=-2.8; rope.add(cord);
+  const grip = new THREE.Mesh(new THREE.SphereGeometry(.24,7,6), foliageMats[3]);
+  grip.position.y=-5.6; rope.add(grip);
+  for(let i=0;i<3;i++){
+    const lf = new THREE.Mesh(new THREE.ConeGeometry(.16,.4,5), foliageMats[1]);
+    lf.position.set((Math.random()-.5)*.3,-5.3-i*.15,(Math.random()-.5)*.3);
+    lf.rotation.z=Math.random(); rope.add(lf);
+  }
+  rope.rotation.x=.5;
+  vg.add(rope);
+  vg.position.set(0,0,center);
+  scene.add(vg);
+  vines.push({group:vg, rope, chasm:g, grabbed:false});
+
+  // 過懸崖的獎勵香蕉弧線
+  for(let i=0;i<6;i++){
+    const b = makeBanana();
+    const p = i/5;
+    b.position.set(0, 1.2+Math.sin(p*Math.PI)*2.4, center+len/2 - p*len);
+    scene.add(b); pickups.push(b);
+  }
+
+  // 35% 機率:某條跑道有木橋,提供第二條路
+  if(Math.random()<.35){
+    spawnPlatform(Math.floor(Math.random()*3), len+14, center, false);
+  }
+
+  return len;
+}
+
+/* ================= 高架步道 ================= */
+function spawnPlatform(laneIdx, len, centerZ, withBananas=true){
+  const x = LANES[laneIdx];
+  const top = 1.7;
+  const g = new THREE.Group();
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.0,.28,len), plankMat);
+  deck.position.y=top-.14; deck.castShadow=true; deck.receiveShadow=true;
+  g.add(deck);
+  // 木板紋
+  for(let z=-len/2+1; z<len/2; z+=2.2){
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(2.02,.02,.12), plankDark);
+    seam.position.set(0,top+.005,z); g.add(seam);
+  }
+  // 支柱
+  for(let z=-len/2+1; z<len/2; z+=4){
+    [-1,1].forEach(s=>{
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(.12,.16,top-.2,6), trunkMat);
+      leg.position.set(s*.75,(top-.2)/2,z); leg.castShadow=true; g.add(leg);
+      // 交叉斜撐
+      if(z<len/2-4 && s===1){
+        const brace = new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,4.2,5), plankDark);
+        brace.position.set(0,top/2,z+2); brace.rotation.set(1.15,0,.6);
+        g.add(brace);
+      }
+    });
+  }
+  // 兩側矮欄杆
+  [-1,1].forEach(s=>{
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(.08,.08,len), plankDark);
+    rail.position.set(s*.95,top+.4,0); g.add(rail);
+    for(let z=-len/2+1; z<len/2; z+=3){
+      const post = new THREE.Mesh(new THREE.BoxGeometry(.08,.44,.08), plankDark);
+      post.position.set(s*.95,top+.2,z); g.add(post);
+    }
+  });
+  g.position.set(x,0,centerZ);
+  g.userData={top,len,x,msg:"撞上了高台邊緣!"};
+  scene.add(g); platforms.push(g);
+
+  if(withBananas){
+    const n = Math.floor(len/2.4);
+    for(let i=0;i<n;i++){
+      const b = makeBanana();
+      b.position.set(x, top+.9, centerZ+len/2-1.8-i*2.4);
+      scene.add(b); pickups.push(b);
+    }
+  }
+}
+
+function spawnPlatformEvent(){
+  const li = Math.floor(Math.random()*3);
+  const len = 16+Math.random()*8;
+  const center = SPAWN_Z - len/2;
+  spawnPlatform(li, len, center, true);
+  // 地面誘因:平台中段放一顆巨石在另一條隨機跑道(仍留一條地面活路)
+  if(Math.random()<.7){
+    const others=[0,1,2].filter(l=>l!==li);
+    const bl = others[Math.floor(Math.random()*others.length)];
+    const rock = makeBoulder();
+    rock.position.set(LANES[bl],0,center);
+    scene.add(rock); obstacles.push(rock);
+  }
+  return len;
+}
+
+/* ================= 一般障礙波次 ================= */
+function spawnWave(){
+  const z = SPAWN_Z;
+  const pattern = Math.random();
+  const freeLanes=[0,1,2];
+  const place=(obj,laneIdx,zOff=0)=>{
+    obj.position.set(LANES[laneIdx],0,z+zOff);
+    scene.add(obj); obstacles.push(obj);
+  };
+  const pick=()=>{
+    const r=Math.random();
+    if(r<.34) return makeLog();
+    if(r<.62) return makeBranch();
+    if(r<.85) return makeBoulder();
+    return makeSnapPlant();
+  };
+
+  if(pattern<.3){
+    place(pick(), Math.floor(Math.random()*3));
+  }else if(pattern<.6){
+    const open=Math.floor(Math.random()*3);
+    freeLanes.filter(l=>l!==open).forEach(l=>place(pick(),l));
+  }else if(pattern<.8){
+    const maker = Math.random()<.5 ? makeLog : makeBranch;
+    freeLanes.forEach(l=>place(maker(),l));
+  }else{
+    place(pick(), Math.floor(Math.random()*3), 0);
+    place(pick(), Math.floor(Math.random()*3), -9);
+  }
+
+  if(Math.random()<.8){
+    const li=Math.floor(Math.random()*3);
+    const arc=Math.random()<.35;
+    for(let i=0;i<5;i++){
+      const b=makeBanana();
+      const zz=z-16-i*1.4;
+      const yy=arc?1.0+Math.sin(i/4*Math.PI)*1.3:1.0;
+      b.position.set(LANES[li],yy,zz);
+      scene.add(b); pickups.push(b);
+    }
+  }
+}
+
+/* ================= 支撐面計算 ================= */
+function supportAt(px){
+  let s=0;
+  for(const c of chasms){
+    const front=c.position.z+c.userData.len/2, back=c.position.z-c.userData.len/2;
+    if(back<PLAYER_Z-.5 && front>PLAYER_Z+.5){ s=-999; break; }
+  }
+  for(const p of platforms){
+    const half=p.userData.len/2;
+    if(Math.abs(px-p.userData.x)<1.0 &&
+       p.position.z-half<PLAYER_Z && p.position.z+half>PLAYER_Z){
+      s=Math.max(s,p.userData.top);
+    }
+  }
+  return s;
+}
+
+function grabbableVine(){
+  for(const v of vines){
+    if(v.grabbed) continue;
+    const front = v.chasm.position.z + v.chasm.userData.len/2;
+    if(front>-11 && front<PLAYER_Z-.2) return v;
+  }
+  return null;
+}
+
+/* ================= 輸入 ================= */
+function moveLane(dir){
+  if(!running||swinging||falling) return;
+  lane=Math.min(2,Math.max(0,lane+dir));
+  targetX=LANES[lane];
+}
+function jump(){
+  if(!running||falling) return;
+  const v=grabbableVine();
+  if(v && !swinging){ startSwing(v); return; }
+  if(onGround && !sliding && !swinging){ vy=JUMP_V; onGround=false; }
+}
+function slide(){
+  if(!running||swinging||falling) return;
+  if(!sliding && onGround){ sliding=true; slideTimer=.62; }
+}
+
+function startSwing(v){
+  swinging=true; swingVine=v; v.grabbed=true;
+  sliding=false; slideTimer=0;
+  player.rotation.x=0;
+  swingStartBack = v.chasm.position.z - v.chasm.userData.len/2;
+  $("vinePrompt").style.display="none";
+}
+
+document.addEventListener("keydown", e=>{
+  switch(e.code){
+    case "ArrowLeft": case "KeyA": moveLane(-1); break;
+    case "ArrowRight": case "KeyD": moveLane(1); break;
+    case "ArrowUp": case "KeyW": case "Space": e.preventDefault(); jump(); break;
+    case "ArrowDown": case "KeyS": slide(); break;
+  }
+});
+/* ---- 觸控:手指一滑立即觸發,不必放開 ---- */
+let tsX=0,tsY=0,tsT=0,tConsumed=false;
+const SWIPE_DIST=28;
+addEventListener("touchstart",e=>{
+  const t=e.changedTouches[0];
+  tsX=t.clientX; tsY=t.clientY; tsT=Date.now(); tConsumed=false;
+},{passive:true});
+addEventListener("touchmove",e=>{
+  if(e.target.closest(".btn")) return;      // 按鈕不攔截
+  e.preventDefault();                        // 阻止頁面捲動/下拉刷新
+  if(tConsumed) return;
+  const t=e.changedTouches[0];
+  const dx=t.clientX-tsX, dy=t.clientY-tsY;
+  if(Math.abs(dx)<SWIPE_DIST && Math.abs(dy)<SWIPE_DIST) return;
+  tConsumed=true;
+  if(Math.abs(dx)>Math.abs(dy)) moveLane(dx>0?1:-1);
+  else (dy<0?jump():slide());
+},{passive:false});
+addEventListener("touchend",e=>{
+  if(tConsumed) return;
+  if(e.target.closest(".btn")) return;
+  const t=e.changedTouches[0];
+  const dx=t.clientX-tsX, dy=t.clientY-tsY;
+  if(Date.now()-tsT<450 && Math.abs(dx)<SWIPE_DIST && Math.abs(dy)<SWIPE_DIST) jump(); // 點一下=跳/抓藤蔓
+},{passive:true});
+// 防止 iOS 雙擊縮放
+let lastTap=0;
+addEventListener("touchend",e=>{
+  const now=Date.now();
+  if(now-lastTap<300 && !e.target.closest(".btn")) e.preventDefault();
+  lastTap=now;
+},{passive:false});
+
+/* ================= 遊戲流程 ================= */
+function clearWorld(){
+  [...obstacles,...pickups,...chasms,...platforms].forEach(o=>scene.remove(o));
+  vines.forEach(v=>scene.remove(v.group));
+  obstacles=[]; pickups=[]; chasms=[]; platforms=[]; vines=[];
+}
+function startGame(){
+  if(IS_TOUCH && document.documentElement.requestFullscreen && !document.fullscreenElement){
+    document.documentElement.requestFullscreen().catch(()=>{}); // iOS Safari 不支援,靜默略過
+  }
+  $("vinePrompt").textContent = IS_TOUCH ? "點擊抓住藤蔓!" : "↑ 抓住藤蔓!";
+  clearWorld();
+  score=0; bananas=0; distance=0; speed=baseSpeed;
+  lane=1; targetX=0; vy=0; onGround=true; sliding=false; slideTimer=0;
+  swinging=false; swingVine=null; falling=false;
+  spawnTimer=1.2; specialTimer=5.5; tRun=0;
+  player.position.set(0,0,PLAYER_Z);
+  player.rotation.set(0,0,0);
+  running=true; gameOver=false;
+  $("startScreen").classList.add("hidden");
+  $("overScreen").classList.add("hidden");
+  $("hud").classList.add("show");
+  $("vinePrompt").style.display="none";
+  updateHUD();
+}
+function endGame(reason){
+  if(gameOver) return;
+  running=false; gameOver=true;
+  $("flash").style.opacity=1;
+  setTimeout(()=>$("flash").style.opacity=0,120);
+  const finalScore=Math.floor(score);
+  const isRecord=finalScore>best;
+  if(isRecord) best=finalScore;
+  $("deathReason").textContent = reason||"";
+  $("newRecord").style.display=isRecord?"block":"none";
+  $("overStats").innerHTML =
+    `總分 <b>${finalScore}</b><br>`+
+    `奔跑距離 <b>${Math.floor(distance)}</b> 公尺 &nbsp;·&nbsp; 香蕉 <b>${bananas}</b> 根<br>`+
+    `最佳紀錄 <b>${best}</b>`;
+  $("vinePrompt").style.display="none";
+  setTimeout(()=>{ $("overScreen").classList.remove("hidden"); },450);
+  $("hud").classList.remove("show");
+}
+function updateHUD(){
+  $("scoreVal").textContent=Math.floor(score);
+  $("bananaVal").textContent=bananas;
+  $("speedVal").textContent=(speed/baseSpeed).toFixed(1)+"x";
+}
+
+/* ================= 碰撞 ================= */
+function checkCollisions(){
+  if(swinging||falling) return;
+  const px=player.position.x, py=player.position.y;
+  const pTop=py+(sliding?.9:1.95);
+  const pBot=py+.05;
+
+  for(const o of obstacles){
+    if(o.position.z<1.6||o.position.z>4.4) continue;
+    if(Math.abs(o.position.x-px)>1.15) continue;
+    const {low,high,msg}=o.userData;
+    if(pBot<high && pTop>low){
+      endGame(msg); return;
+    }
+  }
+  // 高台正面
+  for(const p of platforms){
+    const front=p.position.z+p.userData.len/2;
+    if(Math.abs(front-PLAYER_Z)>1.0) continue;
+    if(Math.abs(px-p.userData.x)>1.05) continue;
+    if(py<p.userData.top-.5){ endGame(p.userData.msg); return; }
+  }
+  // 香蕉
+  for(let i=pickups.length-1;i>=0;i--){
+    const b=pickups[i];
+    if(b.position.z<1.6||b.position.z>4.4) continue;
+    if(Math.abs(b.position.x-px)>1.0) continue;
+    const cy=py+(sliding?.6:1.1);
+    if(Math.abs(b.position.y-cy)<1.25){
+      scene.remove(b); pickups.splice(i,1);
+      bananas++; score+=25;
+    }
+  }
+}
+
+/* ================= 主迴圈 ================= */
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  const t=clock.elapsedTime;
+
+  if(running){
+    tRun+=dt;
+    speed=baseSpeed+Math.min(20,tRun*.55);
+    const dz=speed*dt;
+    distance+=dz;
+    score+=dz*.6;
+
+    /* ---- 生成 ---- */
+    specialTimer-=dt;
+    spawnTimer-=dt;
+    if(specialTimer<=0){
+      let blockLen;
+      if(Math.random()<.55) blockLen=spawnChasm();
+      else blockLen=spawnPlatformEvent();
+      specialTimer=6+Math.random()*5;
+      spawnTimer=Math.max(spawnTimer,(blockLen+30)/speed); // 特殊區段前後淨空
+    }else if(spawnTimer<=0){
+      spawnWave();
+      spawnTimer=Math.max(.8,1.9-tRun*.012)+Math.random()*.5;
+    }
+
+    /* ---- 玩家橫移 ---- */
+    if(!swinging){
+      player.position.x+=(targetX-player.position.x)*Math.min(1,dt*12);
+      player.rotation.z=(targetX-player.position.x)*-.18;
+    }
+
+    /* ---- 支撐與重力 ---- */
+    const support=supportAt(player.position.x);
+    if(swinging){
+      const c=swingVine.chasm;
+      const back=c.position.z-c.userData.len/2;
+      const p=THREE.MathUtils.clamp((back-swingStartBack)/(5-swingStartBack),0,1);
+      player.position.y=.6+Math.sin(p*Math.PI)*2.9;
+      player.position.x+=(0-player.position.x)*Math.min(1,dt*8);
+      player.rotation.z=0;
+      player.rotation.x=-.35+p*.2;
+      swingVine.rope.rotation.x=.55-1.1*p;
+      playerParts.armL.rotation.x=-2.9;
+      playerParts.armR.rotation.x=-2.9;
+      playerParts.legL.rotation.x=.5; playerParts.legR.rotation.x=.3;
+      if(p>=1){
+        swinging=false; onGround=false; vy=-1;
+        lane=1; targetX=0;
+        player.rotation.x=0;
+        score+=150;
+      }
+    }else{
+      if(onGround){
+        if(support<-100 || player.position.y>support+.06){
+          onGround=false; vy=0;
+          if(support<-100) falling=true;
+        }else{
+          player.position.y=support;
+        }
+      }
+      if(!onGround){
+        vy+=GRAVITY*dt;
+        player.position.y+=vy*dt;
+        if(vy<=0 && support>-100 && player.position.y<=support){
+          player.position.y=support; vy=0; onGround=true; falling=false;
+        }
+        if(support<-100 && player.position.y<1.2) falling=true;
+        if(player.position.y<-3){
+          endGame("你墜入了深不見底的懸崖…");
+        }
+      }
+    }
+
+    /* ---- 滑鏟 ---- */
+    if(sliding){
+      slideTimer-=dt;
+      player.rotation.x=-Math.PI/2*.78;
+      player.position.z=3.35;
+      if(slideTimer<=0){ sliding=false; player.rotation.x=0; player.position.z=PLAYER_Z; }
+    }
+
+    /* ---- 跑步動畫 ---- */
+    if(!swinging){
+      const sw=Math.sin(tRun*14)*(onGround&&!sliding?.85:.25);
+      playerParts.legL.rotation.x=sw;
+      playerParts.legR.rotation.x=-sw;
+      playerParts.armL.rotation.x=-sw*.9;
+      playerParts.armR.rotation.x=sw*.9;
+      if(!onGround){ playerParts.armL.rotation.x=-2.4; playerParts.armR.rotation.x=-2.4; }
+      playerParts.torso.position.y=1.05+(onGround&&!sliding?Math.abs(Math.sin(tRun*14))*.06:0);
+      if(falling){ player.rotation.x+=dt*3; }
+    }
+
+    /* ---- 世界移動 ---- */
+    const advance=(arr,extraKill=0,onRemove)=>{
+      for(let i=arr.length-1;i>=0;i--){
+        const o=arr[i]; o.position.z+=dz;
+        if(o.position.z>KILL_Z+extraKill){
+          scene.remove(o); arr.splice(i,1);
+          if(onRemove) onRemove();
+        }
+      }
+    };
+    advance(obstacles);
+    for(let i=pickups.length-1;i>=0;i--){
+      const b=pickups[i]; b.position.z+=dz; b.rotation.y+=dt*4;
+      if(b.position.z>KILL_Z){ scene.remove(b); pickups.splice(i,1); }
+    }
+    advance(chasms,20);
+    advance(platforms,20);
+    for(let i=vines.length-1;i>=0;i--){
+      const v=vines[i]; v.group.position.z+=dz;
+      if(!v.grabbed) v.rope.rotation.x=.5+Math.sin(t*1.6)*.08;
+      if(v.group.position.z>KILL_Z+20){ scene.remove(v.group); vines.splice(i,1); }
+    }
+    advance(decor,8,()=>spawnDecorAt(SPAWN_Z-Math.random()*8));
+    for(const tile of groundTiles){
+      tile.position.z+=dz;
+      if(tile.position.z>16) tile.position.z-=groundTiles.length*8;
+    }
+    // 食人花咬合動畫
+    for(const o of obstacles){
+      if(o.userData.chomp) o.children[1].scale.y=1.2+Math.sin(t*8)*.15;
+    }
+
+    /* ---- 藤蔓提示 ---- */
+    $("vinePrompt").style.display = (!swinging && grabbableVine()) ? "block" : "none";
+
+    /* ---- 鏡頭 ---- */
+    camera.position.x+=(player.position.x*.35-camera.position.x)*dt*4;
+    const camY = swinging ? 5.2+player.position.y*.25
+               : falling ? Math.max(2.5,5.2+player.position.y*.5)
+               : 5.2+Math.sin(tRun*14)*.035 + Math.max(0,player.position.y-1.7)*.3;
+    camera.position.y+=(camY-camera.position.y)*dt*6;
+
+    checkCollisions();
+    updateHUD();
+  }else if(!gameOver){
+    player.position.y=Math.abs(Math.sin(t*2))*.04;
+    playerParts.armL.rotation.x=Math.sin(t*2)*.15;
+    playerParts.armR.rotation.x=-Math.sin(t*2)*.15;
+    camera.position.x=Math.sin(t*.3)*.6;
+  }
+
+  updateButterflies(t,dt,running?speed*dt:0);
+  renderer.render(scene,camera);
+}
+
+/* ================= 啟動 ================= */
+$("startBtn").addEventListener("click",startGame);
+$("retryBtn").addEventListener("click",startGame);
+if(IS_TOUCH){
+  document.querySelectorAll(".controls .key").forEach((k,i)=>{
+    const texts=[
+      "<b>左右滑動</b>:切換跑道",
+      "<b>點擊 / 上滑</b>:跳躍",
+      "<b>下滑</b>:滑鏟",
+      "<b>遇到懸崖</b>:出現提示時點擊畫面抓住藤蔓盪過去,或跳上木橋——猶豫就會摔落!",
+      "<b>高架步道</b>:跳上去可以避開地面障礙,還有滿滿的香蕉"
+    ];
+    if(texts[i]) k.innerHTML=texts[i];
+  });
+}
+init();
+})();
+</script>
+</body>
+</html>
